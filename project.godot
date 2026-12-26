@@ -2,11 +2,11 @@
 config_version=5
 
 [application]
-config/name="余白鉄道"
+config/name="余白鉄道 山越え試作"
 config/version="1.1"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="DockRail"
-run/main_scene="res://railway.tscn"
+config/custom_user_dir_name="DockRailMountain"
+run/main_scene="res://mountain/mountain.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/max_fps=20
 run/low_processor_mode=true
