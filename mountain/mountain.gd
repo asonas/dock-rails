@@ -35,7 +35,7 @@ func _ready() -> void:
 	game.load_game(Time.get_unix_time_from_system())
 	log_visit("起動")
 	var base = get_window()
-	base.title = "余白鉄道 山越え試作"
+	base.title = "DockRail"
 	base.close_requested.connect(_finish)
 	for window in [base, left_window, right_window]:
 		window.borderless = true
