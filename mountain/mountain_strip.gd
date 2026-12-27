@@ -34,12 +34,42 @@ func _draw() -> void:
 				_sprite(cart_x - i * 9, 4, 2, 2, 0x293d38)
 				if game.cart_returning_loaded(): _sprite(cart_x - i * 9 + 1, 10, 5, 3, 0x9baba0)
 		if game.has("spare_wagons") and game.train_state().place != "base":
-			for i in 4:
-				_sprite(50 + i * 12, 12, 10, 5, 0x826c4f)
-				if game.yard >= i * 2 + 1: _sprite(51 + i * 12, 17, 7, 3, 0xb69d6a)
+			service_origin = 0
+			service_back = false
+			service_width = w
+			for i in (2 if w < 300 else 4):
+				_service_wagon(100+i*13, game.yard >= i*2+1)
 		if game.has("tunnel") and not game.opened:
 			for i in 4:
 				_sprite(portal - 8 + i * 5, 14 + int(fmod(game.construction + i * 3, 11)), 5, 3, 0x9a9982, 0.5)
+	if not right_side:
+		if game.has("loop"):
+			_sprite(w-90,4,60,1,0xb0aa8c)
+			_sprite(w-85+int((1-game.cart_position())*40),6,12,4,0x997c57)
+		if game.has("crane"):
+			for row in 18:
+				_sprite(152-row/4,10+row,1,1,0x8d8270)
+				_sprite(160+row/4,10+row,1,1,0x8d8270)
+			var tip = 90+int(sin(game.last_time*0.3)*4) if game.train_state().place == "base" else 90
+			for dx in range(tip,157): _sprite(dx,27+(156-dx)/12,2,1,0xb8a27b)
+			_sprite(tip,22,1,10,0x9d9983)
+			_sprite(tip-2,18,5,4,0xa58a5c)
+		var sx = shunter_position(w)
+		if sx >= 0:
+			service_origin = sx
+			service_back = fposmod(game.last_time,24) >= 12
+			service_width = w
+			_service_wagon(-13,true)
+			_service_pixel(0,12,15,2,0x383c40)
+			_service_pixel(1,14,5,8,0x3d5f60)
+			_service_pixel(2,18,3,3,0xffda9c)
+			_service_pixel(0,22,7,2,0x393a43)
+			_service_pixel(6,14,8,5,0x4f7a78)
+			_service_pixel(11,19,2,3,0x393a43)
+			for wheel in [2,10]:
+				_service_pixel(wheel,10,3,3,0x30373a)
+				_service_pixel(wheel+1,11,1,1,0xad7765)
+			_service_pixel(10,25+int(fmod(game.last_time,3)),3,2,0xf9e7d0,0.6)
 	_draw_mountain_train(w, portal)
 	if not right_side and reward_left > 0:
 		draw_string(ThemeDB.fallback_font, Vector2(8, 18 - (2 - reward_left) * 3), "+%d円" % reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("d9e3b8"))
@@ -53,8 +83,8 @@ func _draw_mountain_train(w: int, portal: int) -> void:
 	if not right_side and place not in ["base", "left_out", "left_back"]: return
 	var back = place.ends_with("back")
 	var count = 8 if game.has("long_train") else 4
-	var length = (count + 1 + (1 if game.has("tender") else 0)) * 12
-	var base_head = mini(portal - 15, maxi(55, length + 8))
+	var length = train_length()
+	var base_head = mini(portal - 15, maxi(55, length + 48))
 	var start = base_head if not right_side else portal - length
 	var end = (portal + length if game.opened else w - 70) if not right_side else w + length
 	var p: float = state.progress
@@ -69,23 +99,28 @@ func _draw_mountain_train(w: int, portal: int) -> void:
 		x = clampi(head, train_length, maxi(train_length, w - 92))
 		if back: x -= train_length - 23
 	train_origin = x
-	var ore = 0
+	var ore = 1 if game.has("sorting") else 0
+	_draw_equipment(x,count)
 	if game.has("tender"):
 		_train_pixel(x-12,12,11,6,0x594743)
 		_train_pixel(x-11,18,9,3,0x30373a)
+		_car_running_gear(x-13)
 	if flag_contract != "none":
-		var flag_x = x+20 if flag_contract == "express" else x-count*13
+		var flag_x = x+20 if flag_contract == "express" else x-train_length()+23
 		_train_pixel(flag_x,22,1,7,0xa29c99)
 		_train_pixel(flag_x,27,5,3,0xf2e8ce if flag_contract == "express" else 0xb65f51)
 	for i in count:
-		var cart: int = x - (i + 1) * 13
+		var cart: int = x - (i + 1 + int(game.has("tender"))) * 13
+		if train_back and game.has("return_load"):
+			_train_pixel(cart+2,17,4,4,0x5f8a66)
+			_train_pixel(cart+7,17,4,4,0x4f7f9b)
 		_train_pixel(cart + 2, 10, 3, 2, 0x262e33)
 		_train_pixel(cart + 8, 10, 3, 2, 0x262e33)
 		_train_pixel(cart + 2, 12, 12, 1, 0x594743)
 		_train_pixel(cart + 2, 13, 9, 3, 0xaf674a)
 		_train_pixel(cart + 1, 15, 11, 2, 0xce9064)
 		_train_pixel(cart + 1, 16, 11, 1, 0xe0ae7d)
-		if game.loaded > 0:
+		if game.loaded > 0 and not (train_back and game.has("return_load")):
 			_train_pixel(cart + 2, 17, 9, 2, ORE_DARK[ore])
 			_train_pixel(cart + 4, 19, 6, 2, ORE[ore])
 			_train_pixel(cart + 5, 20, 3, 1 + ore % 2, ORE_LIGHT[ore])
@@ -123,9 +158,17 @@ func _build_background(w: int) -> void:
 	for x in range(0, w, 13): _pixel(x, 8, 2, 3, 0x71816a)
 	_paint_ridge(w)
 	if right_side:
-		for tree_x in range(150,w,67):
+		for tree_x in range(150,w-110 if game.has("port") else w,67):
 			_pixel(tree_x,9,2,10,0x435c52)
 			for row in 6: _pixel(tree_x-4+row/2,14+row,9-row,1,0x567769)
+	if right_side and game.has("port"):
+		for band in 3: _pixel(w-110,band*5,110,5,[0x4f8a9e,0x6fa9b8,0x9cc7cf][band])
+		_pixel(w-110,15,110,1,0xc6ddda)
+		for x in range(w-110,w,13): _pixel(x,0,2,9,0x726d59)
+		_pixel(w-30,10,10,3,0x6d747e)
+		for stripe in 4: _pixel(w-27,13+stripe*4,4,4,0xe9e2c7 if stripe%2 == 0 else 0xb75d51)
+		_pixel(w-79,16,15,2,0x79604c)
+		for row in 10: _pixel(w-72,18+row,10-row,1,0xf0e8d1)
 	var portal = 22 if right_side else w - 25
 	if not right_side or game.opened:
 		for stone in [[-2,10,22,13,0x806f61],[0,23,18,3,0x9e8a71],[3,26,12,2,0xaa9982],[1,10,16,12,0x263437],[3,22,12,2,0x263437],[4,10,11,12,0x1c292c],[-2,18,2,1,0x554f49]]:
@@ -158,6 +201,7 @@ var train_clip := Vector2i.ZERO
 var train_origin := 0
 
 func _train_pixel(x: int, y: int, width: int, height: int, tint: int, alpha: float = 1.0) -> void:
+	if game.has("livery") and tint in [0xab6348,0xcb7d51,0x594743]: tint = {"red":tint,"blue":0x486583,"green":0x496d59,"black":0x343b42}[game.livery]
 	for dx in width:
 		var px = train_origin + 22 - (x + dx - train_origin) if train_back else x + dx
 		if px >= train_clip.x and px < train_clip.y: _sprite(px, y, 1, height, tint, alpha)
@@ -182,3 +226,56 @@ func _paint_ridge(w: int) -> void:
 		var x = 135+i*12 if right_side else w-145-i*12
 		_pixel(x,10,1,8,0x4a4f48)
 		for row in 7: _pixel(x-3+row/2,14+row,7-row,1,0x51675b)
+
+func train_length() -> int:
+	return 23+(8 if game.has("long_train") else 4)*13+13*(int(game.has("tender"))+int(game.has("mail"))+int(game.has("coach")))+26*int(game.has("helper"))
+
+func _draw_equipment(x: int, count: int) -> void:
+	var tail = x-(count+int(game.has("tender")))*13-13
+	for id in ["mail","coach","helper"]:
+		if not game.has(id): continue
+		if id == "helper": tail -= 8
+		_train_pixel(tail,12,12,8,0xb75d51 if id == "mail" else (0xd8c7a2 if id == "coach" else 0xab6348))
+		for window in 3: _train_pixel(tail+2+window*3,16,2,3,0xffda9c)
+		if id == "helper":
+			_train_pixel(tail,13,7,9,0xab6348)
+			_train_pixel(tail+1,18,4,3,0xffda9c)
+			_train_pixel(tail+7,14,13,5,0xcb7d51)
+			_train_pixel(tail+15,19,3,5,0x383c40)
+			for wheel in [3,15]: _train_pixel(tail+wheel,10,4,4,0x30373a)
+			_train_pixel(tail+15,27+int(fmod(game.last_time,3)),4,3,0xf9e7d0,0.6)
+		if id != "helper": _car_running_gear(tail)
+		tail -= 18 if id == "helper" else 13
+	if game.has("boiler"):
+		_train_pixel(x+10,17,8,2,0xeeeecc if game.trip_engine == "fast" else 0x51505a)
+		if game.trip_engine == "strong": _train_pixel(x+11,20,3,5,0x383c40)
+
+func _car_running_gear(x: int) -> void:
+	_train_pixel(x,12,14,1,0x594743)
+	_train_pixel(x,20,12,1,0x393a43)
+	_train_pixel(x-1,13,2,1,0x594743)
+	for wheel in [2,8]: _train_pixel(x+wheel,10,3,2,0x262e33)
+
+func shunter_position(w: int) -> int:
+	if right_side or not game.has("shunter") or game.train_state().place in ["base","left_out","left_back"]: return -1
+	return 65+int((0.5-0.5*cos(game.last_time*TAU/24))*maxi(0,w-180))
+
+var service_origin := 0
+var service_back := false
+var service_width := 0
+
+func _service_pixel(x: int, y: int, width: int, height: int, tint: int, alpha: float = 1.0) -> void:
+	for dx in width:
+		var px = service_origin + (14-x-dx if service_back else x+dx)
+		if px >= 0 and px < service_width: _sprite(px,y,1,height,tint,alpha)
+
+func _service_wagon(x: int, loaded: bool) -> void:
+	for wheel in [2,8]: _service_pixel(x+wheel,10,3,2,0x262e33)
+	_service_pixel(x+2,12,12,1,0x594743)
+	_service_pixel(x+2,13,9,3,0xaf674a)
+	_service_pixel(x+1,15,11,2,0xce9064)
+	_service_pixel(x+1,16,11,1,0xe0ae7d)
+	if loaded:
+		_service_pixel(x+2,17,9,2,ORE_DARK[0])
+		_service_pixel(x+4,19,6,2,ORE[0])
+		_service_pixel(x+5,20,3,1,ORE_LIGHT[0])

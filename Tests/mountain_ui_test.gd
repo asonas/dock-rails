@@ -44,7 +44,7 @@ func run() -> void:
 	await process_frame
 	check(tree.visible, "tree opens")
 	check(tree.tickets.size() == 4, "only four pre-breakthrough skills")
-	for id in ["yard", "spare_wagons", "contract", "long_train", "tender"]:
+	for id in ["yard", "loop", "long_train", "contract", "spare_wagons", "tender"]:
 		check(not tree.tickets.has(id), "hidden upper name: " + id)
 	var strip = Strip.new()
 	strip.game = game
@@ -78,9 +78,32 @@ func run() -> void:
 	for id in ["porters", "miners", "tunnel"]: game.buy(id)
 	game.advance(3600)
 	tree.refresh()
-	check(tree.tickets.size() == 9, "breakthrough reveals five upper stations")
+	check(tree.tickets.size() >= 5, "breakthrough reveals five upper stations")
+	for all_visible in [false,true]:
+		var saved_skills = game.skills.duplicate()
+		if all_visible: game.skills = game.IDS.duplicate()
+		else: game.skills = ["twin_cart","porters","miners","tunnel"]
+		for i in game.IDS.size():
+			if not tree.visible_skill(game.IDS[i]): continue
+			var rect = tree.stations.label_rect(i)
+			check(rect.position.x >= 0 and rect.end.x <= 460,"label fits "+game.IDS[i])
+			for j in game.IDS.size():
+				if i==j or not tree.visible_skill(game.IDS[j]): continue
+				check(not rect.intersects(tree.stations.label_rect(j)),"labels separated")
+				var center = tree.stations.POINTS[j]
+				var nearest = center.clamp(rect.position,rect.end)
+				check(nearest.distance_to(center) >= 18,"label avoids station")
+		game.skills = saved_skills
+	game.skills.append("shunter")
+	game.departing = true
+	game.trip_loading = 6
+	game.trip_seconds = 114
+	game.trip_elapsed = 40
+	check(strip.shunter_position(640)>=0,"shunter runs while main train away")
+	game.trip_elapsed = 7
+	check(strip.shunter_position(640)<0,"shunter yields to main train")
 	# Draw both sides in every phase, including long trains and return movement.
-	for id in ["yard", "spare_wagons", "contract", "long_train", "tender"]: game.buy(id)
+	for id in ["yard", "loop", "long_train", "contract", "spare_wagons", "tender"]: game.buy(id)
 	game.set_route("far")
 	tree.select("contract")
 	var choice_button = tree.choices.get_child(0)

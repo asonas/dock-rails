@@ -117,7 +117,7 @@ func toggle_tree() -> void:
 	tree.refresh()
 	var scale_factor = get_window().content_scale_factor
 	var usable = DisplayServer.screen_get_usable_rect(get_window().current_screen)
-	var dimensions = Vector2i(380 * scale_factor, minf(usable.size.y * 0.75, 680 * scale_factor))
+	var dimensions = Vector2i(480 * scale_factor, minf(usable.size.y * 0.75, 680 * scale_factor))
 	var corner = get_window().position - Vector2i(0, dimensions.y)
 	corner.y = maxi(usable.position.y, corner.y)
 	tree.content_scale_factor = scale_factor

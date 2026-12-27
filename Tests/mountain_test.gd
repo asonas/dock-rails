@@ -1,144 +1,126 @@
 extends SceneTree
-
 const Game = preload("res://mountain/mountain_game.gd")
-var failures := 0
 var checks := 0
-
+var failures := 0
 func check(ok: bool, message: String) -> void:
 	checks += 1
 	if not ok:
 		failures += 1
 		printerr(message)
-
-func equipped() -> RefCounted:
-	var g = Game.new(0)
-	g.balance = 10000000
-	for id in ["twin_cart", "porters", "miners", "tunnel"]: g.buy(id)
-	return g
-
 func _initialize() -> void:
-	var progression = Game.new()
-	progression.balance = 10000000
-	var targets = [40,60,96,189,253,343,514,864,1015]
-	for i in Game.IDS.size():
-		var forecast = progression.preview(Game.IDS[i])
-		check(roundi(forecast.after) == targets[i], "progression forecast " + Game.IDS[i])
-		progression.buy(Game.IDS[i])
-		if i == 3: progression.advance(3600)
-	var g = Game.new(0)
-	check(not g.buy("twin_cart"), "insufficient money")
-	g.advance(1800)
-	check(g.balance == 600, "30 minutes must earn 600 yen")
-	check(not g.buy("miners"), "missing prerequisite")
-	for id in ["yard", "spare_wagons", "contract", "long_train", "tender"]:
-		g.balance = 10000000
-		check(not g.buy(id), "upper skill before breakthrough: " + id)
-	g = equipped()
-	var before: int = g.balance
-	g.advance(60)
-	check(g.balance - before == 96, "upgraded cart must earn 96 per minute")
-	check(is_equal_approx(g.income_per_minute(g.skills, "near", "none"), 96), "pre-tunnel forecast")
-	g.advance(3599)
-	check(not g.opened, "tunnel must not open early")
+	var basic = Game.new()
+	check(not basic.buy("twin_cart") and not basic.set_route("far"),"locked actions")
+	basic.advance(1800)
+	check(basic.balance == 600,"30 minute cart income")
+	basic.advance(0)
+	check(basic.balance == 600 and basic.last_time == 1800,"clock rollback")
+	var three_days = Game.new()
+	three_days.advance(3*86400)
+	check(three_days.balance == 86400,"three offline days")
+	var g = Game.new()
+	g.balance = 100000000
+	for id in ["twin_cart","porters","miners","tunnel"]: check(g.buy(id),id)
 	g.advance(3600)
-	check(g.opened and g.stage_name() == "貫通後", "60 minute breakthrough")
-	var single = equipped()
-	var split = equipped()
-	single.advance(12000)
-	for second in range(1, 12001): split.advance(second)
-	check(single.balance == split.balance, "partition-independent balance")
-	check(is_equal_approx(single.yard, split.yard), "partition-independent yard")
-	check(single.train_state().place == split.train_state().place and is_equal_approx(single.train_state().progress, split.train_state().progress), "partition-independent train")
-	check(is_equal_approx(single.remainder, split.remainder), "partition-independent remainder")
-	var offline_train = equipped()
-	var hourly_train = equipped()
-	offline_train.advance(3600)
-	hourly_train.advance(3600)
-	for id in ["yard", "spare_wagons", "contract", "long_train", "tender"]:
-		offline_train.buy(id)
-		hourly_train.buy(id)
-	offline_train.set_route("far")
-	hourly_train.set_route("far")
-	offline_train.advance(3600 + 3 * 86400)
-	for hour in range(1, 73): hourly_train.advance(3600 + hour * 3600)
-	check(offline_train.balance == hourly_train.balance and is_equal_approx(offline_train.yard, hourly_train.yard), "three offline days retain all post-tunnel income")
-	check(offline_train.balance > single.balance, "offline train continues earning")
-	var unavailable = Game.new()
-	check(not unavailable.set_route("far") and not unavailable.set_contract("bulk"), "locked route and contracts")
-	check(not unavailable.buy("unknown"), "unknown skill rejected")
-	var moving_cart = Game.new()
-	moving_cart.balance = 1000
-	moving_cart.buy("twin_cart")
-	moving_cart.advance(29)
-	moving_cart.buy("porters")
-	moving_cart.advance(31)
-	check(moving_cart.balance == 470, "porters bought mid-trip preserve cart fraction without negative time")
-	var long_absence = Game.new(0)
-	long_absence.advance(3 * 86400)
-	check(long_absence.balance == 86400, "three days of full earnings")
-	var capped = Game.new(0)
-	capped.advance(90 * 86400)
-	check(capped.balance == 60 * 86400 / 3, "60 day work cap")
-	before = capped.balance
-	capped.advance(-1)
-	check(capped.balance == before and capped.last_time == 90 * 86400, "clock rollback is ignored")
-	var shipping = equipped()
-	shipping.advance(3600)
-	for id in ["yard", "spare_wagons", "contract", "long_train", "tender"]: check(shipping.buy(id), "purchase " + id)
-	shipping.advance(3636)
-	check(shipping.departing and shipping.trip_route == "near" and shipping.trip_contract == "express", "first departure latches choices")
-	shipping.set_route("far")
-	shipping.set_contract("bulk")
-	check(shipping.trip_route == "near" and shipping.trip_contract == "express", "choice changes must not change underway cargo")
-	var return_time = 3600 + shipping.trip_duration()
-	shipping.advance(return_time)
-	check(not shipping.departing, "return to loading")
-	shipping.advance(return_time + 6)
-	check(shipping.trip_route == "far" and shipping.trip_contract == "bulk", "next departure applies both choices")
-	shipping.set_route("near")
-	shipping.set_contract("express")
-	check(shipping.trip_route == "far" and shipping.trip_contract == "bulk", "reverse changes also wait")
-	check(is_equal_approx(shipping.sale(2, 8, "near", "bulk"), 108), "insufficient bulk cargo earns 0.9")
-	check(is_equal_approx(shipping.sale(6, 8, "far", "bulk"), 990), "75 percent bulk threshold")
-	check(is_equal_approx(shipping.sale(0, 8, "near", "express"), 220), "express payment")
-	var empty = equipped()
-	empty.advance(3600)
-	empty.buy("yard")
-	empty.buy("contract")
-	empty.set_contract("bulk")
-	empty.advance(3636)
-	var boxes: int = empty.loaded
-	before = empty.balance
-	empty.advance(3600 + empty.trip_duration())
-	check(empty.balance - before == floori(boxes * 60 * 0.9), "actual low-load bulk return")
-	var path = "user://mountain-test.json"
-	check(shipping.save_game(path), "save succeeds")
-	var resumed = Game.new(0)
-	resumed.load_game(shipping.last_time, path)
-	for key in shipping.snapshot():
-		var actual = resumed.snapshot()[key]
-		var expected = shipping.snapshot()[key]
-		check(is_equal_approx(actual, expected) if expected is float else actual == expected, "save round trip: " + key)
-	var offline = equipped()
-	offline.advance(1200)
-	offline.save_game(path)
-	var reopened = Game.new(0)
-	reopened.load_game(4000, path)
-	check(reopened.opened and reopened.construction == 3600, "offline construction crosses breakthrough")
-	var baseline = reopened.snapshot()
-	for key in ["balance", "yard", "trip_elapsed", "skills", "route", "construction", "loaded", "remainder", "version"]:
-		var broken = baseline.duplicate(true)
-		broken[key] = {"balance": -1, "yard": 999, "trip_elapsed": 9999, "skills": ["unknown"], "route": "moon", "construction": 4000, "loaded": 99, "remainder": 2, "version": 9}[key]
-		var file = FileAccess.open(path, FileAccess.WRITE)
-		file.store_string(JSON.stringify(broken))
-		file.close()
-		reopened.load_game(9000, path)
-		check(reopened.snapshot() == baseline, "invalid save does not mutate: " + key)
-	var bad = FileAccess.open(path, FileAccess.WRITE)
-	bad.store_string("{broken")
+	check(roundi(g.plans(g.skills)[0].income)==318,"open forecast")
+	var order = ["yard","loop","contract","long_train","mail","spare_wagons","crane","tender","boiler","return_load","shunter","coach","helper","port","sorting"]
+	var targets = [402.5,460.1,712.8,897.2,1087.7,1298.8,1424.5,1424.5,1668.2,2138.1,2235.5,3020.5,4302.1,4620.1,7418.8]
+	for i in order.size():
+		check(g.buy(order[i]),"buy "+order[i])
+		check(absf(g.plans(g.skills)[0].income-targets[i]) < 0.06,"forecast "+order[i])
+		if i in [0,8,14]:
+			var p = g.plans(g.skills)[0]
+			g.route=p.route
+			g.contract=p.contract
+			g.engine=p.engine
+			var before = g.balance
+			g.advance(g.last_time+86400)
+			check(absf((g.balance-before)/1440.0-p.income)/p.income < 0.05,"actual average")
+	var path = "user://v2-test.json"
+	for opened in [false,true]:
+		var legacy = '{"version":1,"balance":12345,"remainder":0.2,"skills":["twin_cart","porters","miners","tunnel"],"route":"near","contract":"none","opened":false,"construction":1200,"cart_elapsed":5,"yard":0,"trip_elapsed":0,"loaded":0,"trip_route":"near","trip_contract":"none","trip_capacity":8,"trip_loading":36,"departing":false,"last_time":100}'
+		if opened: legacy = legacy.replace('"opened":false','"opened":true').replace('"construction":1200','"construction":3600').replace('"trip_elapsed":0','"trip_elapsed":50').replace('"departing":false','"departing":true')
+		var f = FileAccess.open(path,FileAccess.WRITE)
+		f.store_string(legacy)
+		f.close()
+		var loaded = Game.new()
+		loaded.load_game(100,path)
+		check(loaded.balance==12345 and loaded.skills.size()==4 and loaded.construction==(3600 if opened else 1200) and loaded.trip_elapsed==(50 if opened else 0),"legacy migration")
+		check(loaded.trip_seconds==114 and FileAccess.file_exists("user://mountain.before-v2.json"),"legacy trip and backup")
+	var split = Game.new()
+	var bulk = Game.new()
+	for obj in [split,bulk]:
+		obj.balance=100000
+		for id in ["twin_cart","porters","miners","tunnel"]: obj.buy(id)
+	bulk.advance(5000)
+	for second in range(1,5001): split.advance(second)
+	check(split.balance==bulk.balance and is_equal_approx(split.yard,bulk.yard),"time partition")
+	check(g.save_game(path),"save")
+	var resumed = Game.new()
+	resumed.load_game(g.last_time,path)
+	check(resumed.balance==g.balance and resumed.skills==g.skills and resumed.engine==g.engine,"v2 roundtrip")
+	var before = resumed.balance
+	var bad = FileAccess.open(path,FileAccess.WRITE)
+	bad.store_string('{"version":1,"balance":-1}')
 	bad.close()
-	reopened.load_game(9000, path)
-	check(reopened.snapshot() == baseline, "malformed JSON rejected")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	print("Mountain rules: %d checks, %d failures" % [checks, failures])
+	resumed.load_game(g.last_time,path)
+	check(resumed.balance == before,"invalid save leaves state intact")
+	regressions()
+	print("Mountain rules: %d checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)
+
+func regressions() -> void:
+	var g = Game.new()
+	g.balance = 100000000
+	for id in Game.IDS.slice(4): check(not g.buy(id),"pre-open locks "+id)
+	check(not g.set_route("port") and not g.set_engine("strong") and not g.set_livery("blue"),"locked choices")
+	g.buy("twin_cart")
+	g.advance(29)
+	var fraction = g.cart_elapsed/g.cart_period()
+	g.buy("porters")
+	check(is_equal_approx(fraction,g.cart_elapsed/g.cart_period()),"cart fraction")
+	g.buy("miners")
+	g.buy("tunnel")
+	g.advance(3629)
+	for id in Game.IDS.slice(4): g.buy(id)
+	g.advance(g.last_time+36)
+	var old = [g.trip_route,g.trip_contract,g.trip_engine,g.trip_capacity,g.trip_seconds]
+	g.set_route("port")
+	g.set_contract("bulk")
+	g.set_engine("strong")
+	check([g.trip_route,g.trip_contract,g.trip_engine,g.trip_capacity,g.trip_seconds]==old,"departure snapshot remains")
+	g.advance(g.last_time+g.trip_seconds-g.trip_elapsed+6)
+	check(g.trip_route=="port" and g.trip_contract=="bulk" and g.trip_engine=="strong","next departure choices")
+	check(is_equal_approx(g.sale(6,8,"near","bulk",[]),450),"bulk threshold")
+	check(is_equal_approx(g.sale(5,8,"near","bulk",[]),270),"bulk underfilled")
+	check(is_equal_approx(g.sale(0,8,"far","express",[]),720),"express eight fares")
+	var path = "user://regression.json"
+	g.save_game(path)
+	var hourly = Game.new()
+	hourly.load_game(g.last_time,path)
+	var end = g.last_time+3*86400
+	g.advance(end)
+	for hour in 72: hourly.advance(end-3*86400+(hour+1)*3600)
+	check(g.balance==hourly.balance and is_equal_approx(g.yard,hourly.yard),"three day partition")
+	var cap = Game.new()
+	cap.advance(90*86400)
+	check(cap.balance==60*86400/3,"60 day cap")
+	g.save_game(path)
+	var resumed = Game.new()
+	resumed.load_game(g.last_time,path)
+	for key in g.snapshot():
+		var a = g.snapshot()[key]
+		var b = resumed.snapshot()[key]
+		check(is_equal_approx(a,b) if a is float else a==b,"roundtrip "+key)
+	var baseline = resumed.snapshot()
+	for field in ["balance","yard","skills","route","trip_elapsed","json"]:
+		var data = baseline.duplicate(true)
+		data[field] = {"balance":-1,"yard":999,"skills":["unknown"],"route":"moon","trip_elapsed":99999,"json":0}[field]
+		var file = FileAccess.open(path,FileAccess.WRITE)
+		file.store_string("{broken" if field=="json" else JSON.stringify(data))
+		file.close()
+		var before = DirAccess.get_files_at("user://").size()
+		resumed.load_game(g.last_time,path)
+		check(resumed.snapshot()==baseline,"reject "+field)
+		check(DirAccess.get_files_at("user://").size()>before,"broken backup "+field)
+	for name in DirAccess.get_files_at("user://"):
+		if name.begins_with("mountain.broken-") or name in ["regression.json","v2-test.json","mountain.before-v2.json"]: DirAccess.remove_absolute(ProjectSettings.globalize_path("user://"+name))

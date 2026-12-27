@@ -4,7 +4,7 @@ signal purchased(id: String)
 signal selection_changed(kind: String)
 signal before_action
 const Game = preload("res://mountain/mountain_game.gd")
-const EFFECTS = ["一度に運ぶ箱が2箱になる。", "荷を運ぶ人が増え、往復が20秒になる。", "帰りに鉱石を積み、稼ぎが1.6倍になる。", "60分かけて山の向こうまで掘る。", "置ける箱が30箱になる。", "列車の積み込みが短くなる。", "運ぶ約束を選べる。", "貨車が8両になり、16箱積める。", "遠い行先を選べる。"]
+const EFFECTS = ["2箱ずつ運ぶ。","20秒で運ぶ。","鉱石を積む。","60分で山を掘る。","60箱ためる。","届く荷が1.3倍。","12箱多く積む。","運ぶ約束を選ぶ。","積み込みを済ませる。","届く荷が1.3倍。","遠い町へ行く。","機関車の型を選ぶ。","郵便で400円。","帰りの運賃が1.5倍。","届く荷が1.3倍。","荷の値が1.8倍。","港へ行き荷の値が1.1倍。","16箱増え遅れがなくなる。","お客を乗せる。","記念の色を選ぶ。"]
 var game = Game.new()
 var scroll := ScrollContainer.new()
 var stations := preload("res://mountain/tree_map.gd").new()
@@ -41,7 +41,7 @@ func _ready() -> void:
 	add_child(column)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
-	stations.custom_minimum_size = Vector2(380,1180)
+	stations.custom_minimum_size = Vector2(460,1400)
 	stations.owner_tree = self
 	scroll.add_child(stations)
 	column.add_child(detail)
@@ -69,8 +69,9 @@ func _ready() -> void:
 	refresh()
 
 func refresh() -> void:
-	for i in range(9 if game.opened else 4):
+	for i in range(Game.IDS.size()):
 		var id: String = Game.IDS[i]
+		if not visible_skill(id): continue
 		if tickets.has(id): continue
 		var button = StationButton.new()
 		button.name = Game.NAMES[i]
@@ -93,7 +94,7 @@ func focus_next() -> void:
 	await get_tree().process_frame
 	var target = ""
 	for id in Game.IDS:
-		if tickets.has(id) and not game.has(id) and (Game.NEEDS[Game.IDS.find(id)] != "open" or game.opened):
+		if tickets.has(id) and not game.has(id) and game.prerequisites(id):
 			scroll.scroll_vertical = maxi(0, int(tickets[id].position.y - scroll.size.y / 2))
 			return
 	for id in Game.IDS:
@@ -113,9 +114,7 @@ func select(id: String) -> void:
 	description.text = "[font_size=14]" + description.text.get_slice("\n",0) + "[/font_size]\n" + "\n".join(description.text.split("\n").slice(1))
 	if id == "tunnel" and game.has(id) and not game.opened: description.text += "\nあと%d分で貫通" % ceili((3600-game.construction)/60)
 	if not game.has(id) and not game.can_buy(id):
-		var need = Game.NEEDS[i]
-		if need == "open" and not game.opened: description.text += "\n先に貫通が要る"
-		elif need != "" and need != "open" and not game.has(need): description.text += "\n先に「%s」が要る" % Game.NAMES[Game.IDS.find(need)]
+		if not game.prerequisites(id): description.text += "\n先に「%s」が要る" % ", ".join(missing_names(id))
 		else: description.text += "\nあと%s円" % commas(maxi(0,Game.COSTS[i]-game.balance))
 	stations.queue_redraw()
 	if not game.has(id):
@@ -129,9 +128,9 @@ func select(id: String) -> void:
 			choices.remove_child(child)
 			child.queue_free()
 		choice_id = id
-	if not game.has(id) or id not in ["contract","tender"]: return
-	var values = ["express","bulk"] if id == "contract" else ["near","far"]
-	for index in 2:
+	if not game.has(id) or id not in ["contract","tender","port","boiler","livery"]: return
+	var values = ["express","bulk"] if id == "contract" else (["fast","strong"] if id == "boiler" else (["red","blue","green","black"] if id == "livery" else (["near"]+(["far"] if game.has("tender") else [])+(["port"] if game.has("port") else []))))
+	for index in values.size():
 		var value = values[index]
 		var button: Button
 		if choices.get_child_count() <= index:
@@ -141,20 +140,23 @@ func select(id: String) -> void:
 			button.pressed.connect(_choose.bind(id,value))
 			choices.add_child(button)
 		else: button = choices.get_child(index)
-		var names = {"express":"速達","bulk":"大口","near":"近い","far":"遠い"}
-		var notes = {"express":"少なくても出発。1往復ごとに220円","bulk":"荷が4分の3以上なら1.5倍。足りないと0.9倍","near":"約36秒で戻る","far":"約1分半で戻る。運賃が高い"}
-		button.text = "%s %.0f円/分" % [names[value],game.income_per_minute(game.skills,game.route if id == "contract" else value,value if id == "contract" else game.contract)]
+		var names = {"express":"速達","bulk":"大口","near":"近い","far":"遠い町","port":"港","fast":"急行型","strong":"力持ち型","red":"朱","blue":"藍","green":"緑","black":"黒"}
+		var notes = {"port":"留守は216秒。運賃は約2.2倍","fast":"走る時間が約半分になる","strong":"積める箱が1.3倍になる","red":"朱","blue":"藍","green":"緑","black":"黒","express":"荷が少なくても、8箱ぶんの運賃が付く","bulk":"4分の3以上積めると1.25倍。足りないと0.9倍","near":"留守は36秒","far":"留守は96秒。運賃は1.5倍"}
+		button.text = "%s %.0f円/分" % [names[value],game.income_per_minute(game.skills,value if id in ["tender","port"] else game.route,value if id == "contract" else game.contract,value if id == "boiler" else game.engine)]
+		if id == "livery": button.text = names[value]
 		button.tooltip_text = notes[value]
-		if value == (game.contract if id == "contract" else game.route): description.text += "\n[font_size=10]" + notes[value] + "[/font_size]"
+		if value == (game.contract if id == "contract" else (game.engine if id == "boiler" else (game.livery if id == "livery" else game.route))): description.text += "\n[font_size=10]" + notes[value] + "[/font_size]"
 		var style = StyleBoxFlat.new()
 		style.bg_color = Color("263531")
-		style.border_color = Color("b79a61" if value == (game.contract if id == "contract" else game.route) else "465155")
+		style.border_color = Color("b79a61" if value == (game.contract if id == "contract" else (game.engine if id == "boiler" else (game.livery if id == "livery" else game.route))) else "465155")
 		style.set_border_width_all(1)
 		button.add_theme_stylebox_override("normal",style)
 
 func _choose(id: String, value: String) -> void:
 	before_action.emit()
 	if id == "contract": game.set_contract(value)
+	elif id == "boiler": game.set_engine(value)
+	elif id == "livery": game.set_livery(value)
 	else: game.set_route(value)
 	selection_changed.emit(id)
 	select(id)
@@ -175,3 +177,20 @@ static func commas(amount: int) -> String:
 
 static func prediction(amount: float) -> String:
 	return "%.0f" % amount if amount >= 10 else "%.1f" % amount
+
+func visible_skill(id: String) -> bool:
+	var i = Game.IDS.find(id)
+	if i < 4: return true
+	if not game.opened: return false
+	if game.has(id): return true
+	for need in Game.NEEDS[i]:
+		if need == "open" or game.has(need): return true
+	return false
+
+func missing_names(id: String) -> Array[String]:
+	var result: Array[String] = []
+	for need in Game.NEEDS[Game.IDS.find(id)]:
+		if need == "open":
+			if not game.opened: result.append("貫通")
+		elif not game.has(need): result.append(Game.NAMES[Game.IDS.find(need)])
+	return result
