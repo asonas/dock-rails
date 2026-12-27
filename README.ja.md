@@ -83,3 +83,7 @@ done
 ```
 
 `mountain`はゲームの規則、`mountain_ui`は窓とスキルツリーを確かめます。`economy`と`ui`は、ひとつ前の版のゲームのテストです。DockRailは、その版の絵を描くコードを今も土台にしています。
+
+## ライセンス
+
+DockRailは[MITライセンス](LICENSE)で公開しています。

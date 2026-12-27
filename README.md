@@ -83,3 +83,7 @@ done
 ```
 
 `mountain` covers the rules, and `mountain_ui` covers the windows and the skill tree. `economy` and `ui` cover the earlier version of the game, whose drawing code DockRail still builds on.
+
+## License
+
+DockRail is released under the [MIT License](LICENSE).
