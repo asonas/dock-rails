@@ -21,6 +21,10 @@ func _initialize() -> void:
 	g.balance = 100000000
 	for id in ["twin_cart","porters","miners","tunnel"]: check(g.buy(id),id)
 	g.advance(3600)
+	check(g.just_opened,"breakthrough marked immediately")
+	check(not g.snapshot().has("just_opened"),"breakthrough marker is not saved")
+	g.advance(3600)
+	check(not g.just_opened,"same-time advance clears breakthrough marker")
 	check(roundi(g.plans(g.skills)[0].income)==318,"open forecast")
 	var order = ["yard","loop","contract","long_train","mail","spare_wagons","crane","tender","boiler","return_load","shunter","coach","helper","port","sorting"]
 	var targets = [402.5,460.1,712.8,897.2,1087.7,1298.8,1424.5,1424.5,1668.2,2138.1,2235.5,3020.5,4302.1,4620.1,7418.8]
@@ -52,8 +56,15 @@ func _initialize() -> void:
 		obj.balance=100000
 		for id in ["twin_cart","porters","miners","tunnel"]: obj.buy(id)
 	bulk.advance(5000)
+	check(bulk.just_opened,"bulk advance retains breakthrough marker")
 	for second in range(1,5001): split.advance(second)
 	check(split.balance==bulk.balance and is_equal_approx(split.yard,bulk.yard),"time partition")
+	bulk.advance(5001)
+	check(not bulk.just_opened,"next advance clears breakthrough marker")
+	var overnight = Game.new()
+	overnight.skills = ["twin_cart","porters","miners","tunnel"]
+	overnight.advance(14*3600)
+	check(overnight.just_opened,"fourteen-hour advance retains breakthrough marker")
 	check(g.save_game(path),"save")
 	var resumed = Game.new()
 	resumed.load_game(g.last_time,path)

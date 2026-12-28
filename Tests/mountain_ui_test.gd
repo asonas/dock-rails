@@ -17,6 +17,12 @@ class ForecastGame extends "res://mountain/mountain_game.gd":
 	func preview(_id: String) -> Dictionary:
 		return forecast
 
+class AwayGame extends "res://mountain/mountain_game.gd":
+	func load_game(now: float, _path: String = SAVE_FILE) -> int:
+		return super.load_game(now, "user://mountain-away-test.json")
+	func save_game(path: String = "user://mountain-away-test.json") -> bool:
+		return super.save_game(path)
+
 var failures := 0
 var checks := 0
 
@@ -248,7 +254,74 @@ func blueprint_lamp() -> void:
 	app.queue_free()
 	await process_frame
 
+func away_notice() -> void:
+	var path = "user://mountain-away-test.json"
+	var kept = DirAccess.get_files_at("user://")
+	for state in ["opened", "breakthrough", "building", "missing", "future", "broken"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		var saved = Game.new(Time.get_unix_time_from_system())
+		saved.balance = 10000
+		saved.skills = ["twin_cart", "porters", "miners", "tunnel"]
+		saved.construction = 3600 if state == "opened" else 600
+		saved.opened = state == "opened"
+		saved.last_time += 3600 if state == "future" else (-300 if state == "building" else -14*3600)
+		if state == "broken":
+			var file = FileAccess.open(path, FileAccess.WRITE)
+			file.store_string("{broken")
+			file.close()
+		elif state != "missing": check(saved.save_game(path), state+": save fixture")
+		var app = App.new()
+		app.game = AwayGame.new(Time.get_unix_time_from_system())
+		root.add_child(app)
+		app.set_process(false)
+		for strip in [app.left_strip, app.right_strip]: strip.set_process(false)
+		await process_frame
+		app.left_strip.size = Vector2(649, 42)
+		if state in ["missing", "future", "broken"]:
+			check(app.left_strip.notice_left == 0, state+": no notice")
+		else:
+			var earned = app.game.balance - saved.balance
+			var short_text = ("貫通 +" if state == "breakthrough" else "+") + SkillTree.commas(earned) + "円"
+			var long_text = ("閉じていた間に" if state == "breakthrough" else "閉じていた間に ") + short_text
+			check(earned > 0 and app.left_strip.notice_text() == long_text, state+": exact offline income")
+			check(app.left_strip.notice_left == 8, state+": eight-second notice")
+			for strip in [app.left_strip, app.right_strip]:
+				check(strip.celebration == (8 if state == "breakthrough" else 0), state+": celebration duration")
+			app.left_strip.size.x = 150
+			if state != "building": check(app.left_strip.notice_text() == short_text, state+": narrow notice")
+			app.left_strip.size.x = 40
+			check(app.left_strip.notice_text() == "", state+": never truncate amount")
+			app.left_strip.size.x = 649
+			var before = app.left_strip.notice.duplicate()
+			# Place the cart just before arrival without advancing the notice clock.
+			app.game.opened = false
+			app.game.construction = 600
+			app.game.cart_elapsed = app.game.cart_period() - 1
+			app.game.last_time = Time.get_unix_time_from_system() - 2
+			app._advance()
+			check(app.game.arrived and app.left_strip.reward_left == 2, state+": cart arrival during notice")
+			check(app.left_strip.notice == before and app.left_strip.notice_left == 8, state+": arrival preserves notice")
+			app.left_strip._process(7.5)
+			check(app.left_strip.notice_left == 0.5, state+": final fade interval")
+			app.left_strip._process(0.5)
+			check(app.left_strip.notice_left == 0, state+": notice expires")
+			app.left_strip.notice_left = 8
+			app.left_strip._process(8)
+			check(app.left_strip.notice_left == 0, state+": eight-second step expires notice")
+		app.queue_free()
+		await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	for name in DirAccess.get_files_at("user://"):
+		if name.begins_with("mountain.broken-") and name not in kept: DirAccess.remove_absolute(ProjectSettings.globalize_path("user://"+name))
+	var strip = Strip.new()
+	strip.size = Vector2(480, 42)
+	for prefix in ["閉じていた間に +", "閉じていた間に貫通 +"]:
+		strip.notice = [prefix + SkillTree.commas(9000000000000000) + "円"]
+		check(strip.notice_text() == strip.notice[0], "maximum amount fits 480 points")
+	strip.free()
+
 func run() -> void:
+	await away_notice()
 	var g = App.geometry(Rect2(0, 0, 1920, 1080), Rect2(0, 24, 1920, 1008), {"left": 802, "right": 1118})
 	check(g.base.size.x == 150, "150 point base")
 	check(not g.base.intersects(g.left) and not g.base.intersects(g.right) and not g.left.intersects(g.right), "windows do not overlap")
@@ -344,6 +417,7 @@ func run() -> void:
 	await process_frame
 	# Exercise the assembled scene as well, with saves kept in the specified test HOME.
 	var app = App.new()
+	app.game = AwayGame.new(Time.get_unix_time_from_system())
 	app.game.balance = 1000
 	root.add_child(app)
 	app.set_process(false)

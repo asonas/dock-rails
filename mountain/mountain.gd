@@ -4,6 +4,7 @@ const Game = preload("res://mountain/mountain_game.gd")
 const Strip = preload("res://mountain/mountain_strip.gd")
 const SkillTree = preload("res://mountain/skill_tree.gd")
 const DockEdges = preload("res://dock_edges.gd")
+const NOTICE_SECONDS = 8.0
 var game = Game.new(Time.get_unix_time_from_system())
 var left_window := Window.new()
 var right_window := Window.new()
@@ -34,7 +35,8 @@ static func geometry(full: Rect2, usable: Rect2, bounds: Dictionary) -> Dictiona
 
 func _ready() -> void:
 	get_tree().root.gui_embed_subwindows = false
-	game.load_game(Time.get_unix_time_from_system())
+	var earned: int = game.load_game(Time.get_unix_time_from_system())
+	var just_opened: bool = game.just_opened
 	log_visit("起動")
 	var base = get_window()
 	base.title = "DockRail"
@@ -92,6 +94,13 @@ func _ready() -> void:
 	_layout()
 	left_window.show()
 	_refresh()
+	if earned > 0:
+		var message = ("貫通 +" if just_opened else "+") + SkillTree.commas(earned) + "円"
+		left_strip.notice = [("閉じていた間に" if just_opened else "閉じていた間に ") + message, message]
+		left_strip.notice_left = NOTICE_SECONDS
+		if just_opened:
+			left_strip.celebration = NOTICE_SECONDS
+			right_strip.celebration = NOTICE_SECONDS
 
 func _layout() -> void:
 	var screen = DisplayServer.get_primary_screen()
@@ -146,14 +155,13 @@ func log_visit(event: String) -> void:
 		file.store_line(Time.get_datetime_string_from_system() + " " + event + " " + game.route + " " + game.contract)
 
 func _advance() -> void:
-	var was_open: bool = game.opened
 	var earned: int = game.advance(Time.get_unix_time_from_system())
 	if earned > 0:
 		if game.arrived:
 			left_strip.reward = earned
 			left_strip.reward_left = 2
 		if tree.visible: tree.refresh()
-	if not was_open and game.opened:
+	if game.just_opened:
 		left_strip.celebration = 2
 		right_strip.celebration = 2
 		if tree.visible: tree.refresh()

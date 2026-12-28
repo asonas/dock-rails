@@ -28,6 +28,7 @@ var trip_loading: float = 36
 var departing: bool = false
 var last_time: float = 0
 var arrived := false # A cart or train brought money during the last advance.
+var just_opened := false # The tunnel opened during the last advance.
 
 func _init(now: float = 0) -> void:
 	last_time = now
@@ -112,6 +113,7 @@ func trip_duration() -> float:
 
 func advance(to_time: float) -> int:
 	arrived = false
+	just_opened = false
 	if not is_finite(to_time) or to_time <= last_time: return 0
 	var remaining = minf(to_time - last_time, 60 * 86400)
 	last_time = to_time
@@ -130,6 +132,7 @@ func advance(to_time: float) -> int:
 			if construction >= 3600 - 0.0000001:
 				construction = 3600
 				opened = true
+				just_opened = true
 				trip_loading = 6 if has("spare_wagons") else 36
 		else:
 			var boundary = trip_duration() if departing else trip_loading

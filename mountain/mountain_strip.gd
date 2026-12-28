@@ -8,11 +8,19 @@ var background_builds := 0
 var reward := 0
 var reward_left := 0.0
 var celebration := 0.0
+var notice: Array = [] # One message, longest wording first.
+var notice_left := 0.0
 
 func _process(delta: float) -> void:
 	reward_left = maxf(0, reward_left - delta)
+	notice_left = maxf(0, notice_left - delta)
 	celebration = maxf(0, celebration - delta)
 	queue_redraw()
+
+func notice_text() -> String:
+	for message in notice:
+		if ThemeDB.fallback_font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16 <= size.x: return message
+	return ""
 
 func _draw() -> void:
 	if size.y <= 0 or size.x <= 0: return
@@ -71,10 +79,17 @@ func _draw() -> void:
 				_service_pixel(wheel+1,11,1,1,0xad7765)
 			_service_pixel(10,25+int(fmod(game.last_time,3)),3,2,0xf9e7d0,0.6)
 	_draw_mountain_train(w, portal)
-	if not right_side and reward_left > 0:
+	if not right_side and reward_left > 0 and notice_left <= 0:
 		draw_string(ThemeDB.fallback_font, Vector2(8, 18 - (2 - reward_left) * 3), "+%d円" % reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("d9e3b8"))
 	if celebration > 0:
-		for i in 5: _sprite(10 + i * 10, 24 + int(sin(celebration * PI) * 8), 3, 3, 0xd3c18b, celebration / 2)
+		for i in 5: _sprite(10 + i * 10, 24 + int(sin(celebration * PI) * 8), 3, 3, 0xd3c18b, minf(1, celebration / 2))
+	var message = notice_text() if notice_left > 0 else ""
+	if message != "":
+		draw_set_transform(Vector2.ZERO)
+		var font = ThemeDB.fallback_font
+		var alpha = minf(1, notice_left / 0.5)
+		draw_rect(Rect2(0, 0, font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16, 18), Color("182729", alpha))
+		draw_string(font, Vector2(8, (18 - font.get_height(12)) / 2 + font.get_ascent(12)), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("f2cf86", alpha))
 
 func _draw_mountain_train(w: int, portal: int) -> void:
 	var state = game.train_state()
