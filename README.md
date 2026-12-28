@@ -22,7 +22,7 @@ The railway earns money by itself, so you can leave it alone while you work. Loo
 
 *The time spent earning the money is skipped.*
 
-Time keeps passing while the game is closed, for up to 60 days, and that includes the digging.
+Time keeps passing while the game is closed, for up to 60 days, and that includes the digging. The next time you start it, a line beside the panel shows for eight seconds what the railway earned in the meantime, and whether the tunnel was finished.
 
 What you buy shows up in the scenery: a second cart, longer trains, a mail car, a harbor.
 
