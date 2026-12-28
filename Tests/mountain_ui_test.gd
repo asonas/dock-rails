@@ -133,6 +133,87 @@ func digit_tops(tree: PopupPanel) -> void:
 				tops.append(server.font_get_glyph_offset(rid, Vector2i(size, 0), glyph).y + visible_top)
 			check(tops.all(func(top): return top == tops[0]), "%s: round digit tops match at size %d: %s" % ["price" if label == tree.price else "effect", size, tops])
 
+func blueprint_state(button: Button, lit: bool, context: String) -> void:
+	check(button.has_theme_stylebox_override("normal") == lit, context+": normal override")
+	for state in ["normal", "hover"]:
+		check(button.has_theme_stylebox_override(state) == lit, context+": style override "+state)
+		if lit:
+			var style = button.get_theme_stylebox(state)
+			check(style.bg_color == Color("4a3b22") and style.border_color == Color("b79a61"), context+": lamp colors "+state)
+			check(style.border_width_left == 1 and style.border_width_top == 1 and style.border_width_right == 1 and style.border_width_bottom == 1, context+": one point border "+state)
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		check(button.has_theme_color_override(state) == lit, context+": color override "+state)
+		if lit: check(button.get_theme_color(state) == Color("f2cf86"), context+": text color "+state)
+
+func blueprint_lamp() -> void:
+	var app = App.new()
+	app.game = ClockGame.new()
+	app.game.balance = 149
+	root.add_child(app)
+	app.set_process(false)
+	await process_frame
+	blueprint_state(app.blueprint, false, "149 yen")
+	var button_rect = app.blueprint.get_global_rect()
+	var money_rect = app.money.get_global_rect()
+	var margins = []
+	for state in ["normal", "hover"]:
+		var style = app.blueprint.get_theme_stylebox(state)
+		margins.append([style.content_margin_left, style.content_margin_top, style.content_margin_right, style.content_margin_bottom])
+	app.game.balance = 150
+	app._advance()
+	await process_frame
+	blueprint_state(app.blueprint, true, "150 yen")
+	check(app.blueprint.get_global_rect() == button_rect and app.money.get_global_rect() == money_rect, "lamp preserves button and money geometry")
+	for i in 2:
+		var style = app.blueprint.get_theme_stylebox(["normal", "hover"][i])
+		check([style.content_margin_left, style.content_margin_top, style.content_margin_right, style.content_margin_bottom] == margins[i], "lamp preserves style margins")
+	var changes = [0]
+	app.blueprint.theme_changed.connect(func(): changes[0] += 1)
+	for i in 20: app._refresh()
+	await process_frame
+	check(changes[0] == 0, "lit refreshes do not emit theme_changed")
+	app.toggle_tree()
+	blueprint_state(app.blueprint, false, "opening acknowledges station immediately")
+	app.toggle_tree()
+	blueprint_state(app.blueprint, false, "closing without purchase stays dark immediately")
+	for i in 20: app._refresh()
+	blueprint_state(app.blueprint, false, "acknowledged station stays dark")
+	app.game.skills = ["twin_cart", "porters", "miners", "tunnel", "yard"]
+	app.game.opened = true
+	app.game.balance = 60000
+	app._refresh()
+	blueprint_state(app.blueprint, true, "exchange line affordable")
+	app.toggle_tree()
+	app.toggle_tree()
+	blueprint_state(app.blueprint, false, "exchange line acknowledged")
+	app.game.balance = 80000
+	app._refresh()
+	blueprint_state(app.blueprint, true, "newly affordable contract lights again")
+	app.toggle_tree()
+	app.toggle_tree()
+	app.game.balance = 10000
+	app._refresh()
+	blueprint_state(app.blueprint, false, "nothing affordable leaves no overrides")
+	app.game.balance = 60000
+	app._refresh()
+	blueprint_state(app.blueprint, true, "affordable again after spending")
+	app.toggle_tree()
+	app.game.balance = 80000
+	app._refresh()
+	blueprint_state(app.blueprint, false, "new affordability while open stays dark")
+	app.toggle_tree()
+	blueprint_state(app.blueprint, false, "all stations seen while open stay dark")
+	app.queue_free()
+	await process_frame
+	app = App.new()
+	app.game = ClockGame.new()
+	app.game.balance = 150
+	root.add_child(app)
+	app.set_process(false)
+	blueprint_state(app.blueprint, true, "new app starts with unseen affordable station")
+	app.queue_free()
+	await process_frame
+
 func run() -> void:
 	var g = App.geometry(Rect2(0, 0, 1920, 1080), Rect2(0, 24, 1920, 1008), {"left": 802, "right": 1118})
 	check(g.base.size.x == 150, "150 point base")
@@ -299,5 +380,6 @@ func run() -> void:
 	check(payout.left_strip.reward == payout.game.balance - before, "wake from sleep shows all income from one advance")
 	payout.queue_free()
 	await process_frame
+	await blueprint_lamp()
 	print("Mountain UI: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

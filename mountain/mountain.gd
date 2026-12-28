@@ -17,6 +17,8 @@ var menu := PopupMenu.new()
 var dock_edges = DockEdges.new()
 var since_layout := 0.0
 var since_save := 0.0
+var seen_blueprints: Array[String] = []
+var blueprint_lit := false
 
 # Coordinates in points; shared by layout and headless geometry tests.
 static func geometry(full: Rect2, usable: Rect2, bounds: Dictionary) -> Dictionary:
@@ -112,6 +114,7 @@ func _layout() -> void:
 func toggle_tree() -> void:
 	if tree.visible:
 		tree.hide()
+		_refresh()
 		return
 	_advance()
 	tree.refresh()
@@ -124,6 +127,7 @@ func toggle_tree() -> void:
 	tree.popup(Rect2i(corner, dimensions))
 	tree.focus_next()
 	log_visit("設計図を開く")
+	_refresh()
 
 func _purchased(id: String) -> void:
 	left_strip.celebration = 2
@@ -157,6 +161,28 @@ func _advance() -> void:
 
 func _refresh() -> void:
 	money.text = "●" + short_amount(game.balance)
+	var light := false
+	for id in Game.IDS:
+		if not game.can_buy(id):
+			seen_blueprints.erase(id)
+		elif tree.visible:
+			if id not in seen_blueprints: seen_blueprints.append(id)
+		elif id not in seen_blueprints:
+			light = true
+	if light == blueprint_lit: return
+	blueprint_lit = light
+	for state in ["normal", "hover"]:
+		if light:
+			var style = blueprint.get_theme_stylebox(state).duplicate()
+			style.bg_color = Color("4a3b22")
+			style.border_color = Color("b79a61")
+			style.set_border_width_all(1)
+			blueprint.add_theme_stylebox_override(state, style)
+		else:
+			blueprint.remove_theme_stylebox_override(state)
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		if light: blueprint.add_theme_color_override(state, Color("f2cf86"))
+		else: blueprint.remove_theme_color_override(state)
 
 func _process(delta: float) -> void:
 	_advance()
