@@ -13,7 +13,7 @@ DockRail is an idle railway game that lives in the empty space on both sides of 
 The railway earns money by itself, so you can leave it alone while you work. Look down once in a while and decide what to build next.
 
 1. At first the train only gets as far as the foot of the mountain. Mine carts carry the cargo from there, so the income is small.
-2. Press `設計図` (Blueprints) in the panel at the bottom left. The skill tree opens above it. Click a station to see its price and how much it would raise your income, then press `買う` (Buy).
+2. Press `設計図` (Blueprints) in the panel at the bottom left. The skill tree opens above it. Click a station to see its price and how much it would raise your income, then press `買う` (Buy). The `設計図` button lights up when you can afford a station you have not looked at yet.
 3. Work your way up to `貫通工事` (Tunnel). Digging takes 60 minutes, and the carts keep earning in the meantime.
 4. Once the tunnel is open, the train passes behind the Dock and runs off the right edge of the screen. It comes back a little later with the money for its cargo.
 5. The tunnel also lifts the clouds above the skill tree, which branches into cargo, trains and trade. Once you own them, you can switch contracts, destinations and engine types for free, so look for the mix that pays best.
