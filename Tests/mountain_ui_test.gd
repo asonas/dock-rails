@@ -106,6 +106,32 @@ func detail_states(tree: PopupPanel) -> void:
 	tree.select(tree.selected)
 	await process_frame
 	check(SkillTree.prediction(1234) == "1,234","income uses thousands separators")
+	digit_tops(tree)
+
+func digit_tops(tree: PopupPanel) -> void:
+	var server = TextServerManager.get_primary_interface()
+	for label in [tree.price, tree.effect]:
+		var font = label.get_theme_font("font")
+		var rid = font.get_rids()[0]
+		for size in [12, 13, 14, 18, 24, 26, 28, 36]:
+			var tops = []
+			for digit in "03689":
+				var glyph = server.font_get_glyph_index(rid, size, digit.unicode_at(0), 0)
+				server.font_render_glyph(rid, Vector2i(size, 0), glyph)
+				var texture_idx = server.font_get_glyph_texture_idx(rid, Vector2i(size, 0), glyph)
+				var image = server.font_get_texture_image(rid, Vector2i(size, 0), texture_idx)
+				var uv = Rect2i(server.font_get_glyph_uv_rect(rid, Vector2i(size, 0), glyph))
+				var visible_top = -1
+				for y in range(uv.size.y):
+					var max_alpha = 0.0
+					for x in range(uv.size.x):
+						max_alpha = maxf(max_alpha, image.get_pixel(uv.position.x + x, uv.position.y + y).a)
+					if max_alpha > 0.35:
+						visible_top = y
+						break
+				check(visible_top >= 0, "%s: visible ink for digit %s at size %d" % [font.get_font_name(), digit, size])
+				tops.append(server.font_get_glyph_offset(rid, Vector2i(size, 0), glyph).y + visible_top)
+			check(tops.all(func(top): return top == tops[0]), "%s: round digit tops match at size %d: %s" % ["price" if label == tree.price else "effect", size, tops])
 
 func run() -> void:
 	var g = App.geometry(Rect2(0, 0, 1920, 1080), Rect2(0, 24, 1920, 1008), {"left": 802, "right": 1118})

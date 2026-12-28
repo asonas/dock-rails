@@ -3,3 +3,4 @@
 [resource]
 font_names = PackedStringArray("Hiragino Sans", "Hiragino Kaku Gothic ProN", "Arial")
 font_weight = 600
+hinting = 0
