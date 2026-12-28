@@ -4,6 +4,7 @@ signal purchased(id: String)
 signal selection_changed(kind: String)
 signal before_action
 const Game = preload("res://mountain/mountain_game.gd")
+const CHOICE_NAMES = {"express":"速達","bulk":"大口","near":"近い","far":"遠い町","port":"港","fast":"急行型","strong":"力持ち型","red":"朱","blue":"藍","green":"緑","black":"黒"}
 const EFFECTS = ["2箱ずつ運ぶ。","20秒で運ぶ。","鉱石を積む。","60分で山を掘る。","60箱ためる。","届く荷が1.3倍。","12箱多く積む。","運ぶ約束を選ぶ。","積み込みを済ませる。","届く荷が1.3倍。","遠い町へ行く。","機関車の型を選ぶ。","郵便で400円。","帰りの運賃が1.5倍。","届く荷が1.3倍。","荷の値が1.8倍。","港へ行き荷の値が1.1倍。","16箱増え遅れがなくなる。","お客を乗せる。","記念の色を選ぶ。"]
 var game = Game.new()
 var scroll := ScrollContainer.new()
@@ -169,7 +170,7 @@ func select(id: String) -> void:
 	price.add_theme_color_override("font_color",Color("a9b0a8" if game.has(id) else "d9bd82"))
 	effect.text = EFFECTS[i]
 	income_now.text = "今 %s円/分" % prediction(p.now)
-	income_after.text = "→ %s %s円/分%s" % ["貫通すると" if id == "tunnel" else "買うと", prediction(p.after), " (下がる)" if p.after < p.now else ""]
+	income_after.text = "→ %s %s円/分%s" % [("買って「%s」にすると" % CHOICE_NAMES[p.choice]) if p.choice != "" else ("貫通すると" if id == "tunnel" else "買うと"), prediction(p.after), " (下がる)" if p.after < p.now else ""]
 	income_now.get_parent().visible = not game.has(id)
 	note.text = ""
 	note.visible = game.has(id)
@@ -201,10 +202,9 @@ func select(id: String) -> void:
 			button.pressed.connect(_choose.bind(id,value))
 			choices.add_child(button)
 		else: button = choices.get_child(index)
-		var names = {"express":"速達","bulk":"大口","near":"近い","far":"遠い町","port":"港","fast":"急行型","strong":"力持ち型","red":"朱","blue":"藍","green":"緑","black":"黒"}
 		var notes = {"port":"留守は216秒。運賃は約2.2倍","fast":"走る時間が約半分になる","strong":"積める箱が1.3倍になる","red":"朱","blue":"藍","green":"緑","black":"黒","express":"荷が少なくても、8箱ぶんの運賃が付く","bulk":"4分の3以上積めると1.25倍。足りないと0.9倍","near":"留守は36秒","far":"留守は96秒。運賃は1.5倍"}
-		button.text = "%s %s円/分" % [names[value],prediction(game.income_per_minute(game.skills,value if id in ["tender","port"] else game.route,value if id == "contract" else game.contract,value if id == "boiler" else game.engine))]
-		if id == "livery": button.text = names[value]
+		button.text = "%s %s円/分" % [CHOICE_NAMES[value],prediction(game.income_per_minute(game.skills,value if id in ["tender","port"] else game.route,value if id == "contract" else game.contract,value if id == "boiler" else game.engine))]
+		if id == "livery": button.text = CHOICE_NAMES[value]
 		button.tooltip_text = notes[value]
 		if value == (game.contract if id == "contract" else (game.engine if id == "boiler" else (game.livery if id == "livery" else game.route))) and id != "livery": note.text = notes[value]
 		var style = StyleBoxFlat.new()

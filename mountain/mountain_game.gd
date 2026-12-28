@@ -203,10 +203,25 @@ func plans(s: Array) -> Array:
 	return result
 
 func preview(id: String) -> Dictionary:
+	var now = income_per_minute(skills,route,contract,engine)
+	if has(id): return {"now":now,"after":now,"choice":""}
 	var after = skills.duplicate()
-	if id not in after: after.append(id)
+	after.append(id)
 	if id == "tunnel": after.append("open")
-	return {"now":income_per_minute(skills,route,contract,engine),"after":plans(after)[0].income}
+	var c = "express" if id == "contract" else contract
+	var e = "fast" if id == "boiler" else engine
+	var income = income_per_minute(after,route,c,e)
+	var added = {"tender":"far","port":"port","contract":"bulk","boiler":"strong"}.get(id,"")
+	for plan in plans(after):
+		var changes = []
+		if plan.route != route: changes.append(plan.route)
+		if plan.contract != c: changes.append(plan.contract)
+		if plan.engine != e: changes.append(plan.engine)
+		if changes.size() != 1: continue
+		if income >= now and changes[0] != added: continue
+		if plan.income >= income+1: return {"now":now,"after":plan.income,"choice":changes[0]}
+		break
+	return {"now":now,"after":income,"choice":""}
 
 func snapshot() -> Dictionary:
 	var d = {"version": 1}

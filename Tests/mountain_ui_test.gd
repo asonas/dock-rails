@@ -12,6 +12,11 @@ class ClockGame extends "res://mountain/mountain_game.gd":
 	func load_game(_now: float, _path: String = SAVE_FILE) -> int:
 		return 0
 
+class ForecastGame extends "res://mountain/mountain_game.gd":
+	var forecast = {"now":1000.0,"after":3020.0,"choice":""}
+	func preview(_id: String) -> Dictionary:
+		return forecast
+
 var failures := 0
 var checks := 0
 
@@ -107,6 +112,35 @@ func detail_states(tree: PopupPanel) -> void:
 	await process_frame
 	check(SkillTree.prediction(1234) == "1,234","income uses thousands separators")
 	digit_tops(tree)
+	await forecast_text(tree)
+
+func forecast_text(tree: PopupPanel) -> void:
+	var saved_game = tree.game
+	var selected = tree.selected
+	var game = ForecastGame.new()
+	tree.game = game
+	tree.select("yard")
+	await process_frame
+	check(tree.income_after.text == "→ 買うと 3,020円/分","forecast without choice")
+	var positions = [tree.skill_title.position,tree.effect.position,tree.income_now.get_parent().position,tree.status.position,tree.purchase.get_global_rect()]
+	game.forecast.choice = "far"
+	tree.select("tender")
+	await process_frame
+	check(tree.income_after.text == "→ 買って「遠い町」にすると 3,020円/分","forecast names required choice")
+	game.forecast.choice = ""
+	tree.select("tunnel")
+	check(tree.income_after.text == "→ 貫通すると 3,020円/分","tunnel forecast wording")
+	game.forecast = {"now":99999.4,"after":99999.0,"choice":"strong"}
+	tree.select("yard")
+	await process_frame
+	check(tree.income_now.text == "今 99,999円/分" and tree.income_after.text == "→ 買って「力持ち型」にすると 99,999円/分 (下がる)","longest forecast wording")
+	var width = tree.income_now.get_minimum_size().x+8+tree.income_after.get_minimum_size().x
+	check(width <= tree.detail.size.x and tree.detail.get_global_rect().encloses(tree.income_after.get_global_rect()),"longest forecast fits detail: %.1f of %.1f px" % [width,tree.detail.size.x])
+	check([tree.skill_title.position,tree.effect.position,tree.income_now.get_parent().position,tree.status.position,tree.purchase.get_global_rect()] == positions,"longest forecast preserves rows and purchase position")
+	check(tree.income_now.get_theme_font_size("font_size") == 14 and tree.income_after.get_theme_font_size("font_size") == 14 and tree.income_after.size.y == 22,"forecast preserves font and row height")
+	tree.game = saved_game
+	tree.select(selected)
+	await process_frame
 
 func digit_tops(tree: PopupPanel) -> void:
 	var server = TextServerManager.get_primary_interface()

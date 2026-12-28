@@ -65,8 +65,58 @@ func _initialize() -> void:
 	resumed.load_game(g.last_time,path)
 	check(resumed.balance == before,"invalid save leaves state intact")
 	regressions()
+	forecasts()
 	print("Mountain rules: %d checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)
+
+func forecasts() -> void:
+	var g = Game.new()
+	g.balance = 100000000
+	for id in ["twin_cart","porters","miners"]: g.buy(id)
+	var tunnel = g.preview("tunnel")
+	check(g.buy("tunnel"),"forecast buys tunnel")
+	g.advance(3600)
+	check(is_equal_approx(tunnel.after,g.income_per_minute(g.skills,g.route,g.contract,g.engine)),"tunnel forecasts completed income")
+	for id in ["yard","loop","contract","long_train","mail","spare_wagons","crane","tender","boiler","return_load","shunter","coach","helper","port","sorting","livery"]:
+		var before = g.snapshot()
+		var p = g.preview(id)
+		check(g.snapshot() == before,"preview leaves state unchanged "+id)
+		check(g.buy(id),"forecast buys "+id)
+		var choices = [g.route,g.contract,g.engine]
+		if p.choice in ["near","far","port"]: check(g.set_route(p.choice),"forecast route unlocked")
+		elif p.choice in ["express","bulk"]: check(g.set_contract(p.choice),"forecast contract unlocked")
+		elif p.choice in ["fast","strong"]: check(g.set_engine(p.choice),"forecast engine unlocked")
+		check(is_equal_approx(p.after,g.income_per_minute(g.skills,g.route,g.contract,g.engine)),"forecast matches purchase and one choice "+id)
+		g.route = choices[0]
+		g.contract = choices[1]
+		g.engine = choices[2]
+		var owned = g.preview(id)
+		check(owned.choice == "" and owned.after == owned.now,"owned forecast "+id)
+	g.skills.erase("livery")
+	for plan in g.plans(g.skills):
+		g.route = plan.route
+		g.contract = plan.contract
+		g.engine = plan.engine
+		var p = g.preview("livery")
+		check(p.after == p.now and p.choice == "","livery preserves every selection")
+	var tender = Game.new()
+	tender.opened = true
+	tender.skills = ["twin_cart","porters","miners","tunnel","yard","long_train"]
+	check(tender.income_per_minute(tender.skills+["tender"],"far","none") > tender.income_per_minute(tender.skills+["tender"],"near","none"),"tender fixture earns more far away")
+	check(tender.preview("tender").choice == "far","tender suggests far")
+	var helper = Game.new()
+	helper.balance = 100000000
+	helper.opened = true
+	helper.skills = ["twin_cart","porters","miners","tunnel","yard","long_train","contract","boiler"]
+	helper.contract = "bulk"
+	helper.engine = "fast"
+	var p = helper.preview("helper")
+	check(helper.buy("helper"),"helper fixture buys helper")
+	var immediate = helper.income_per_minute(helper.skills,helper.route,helper.contract,helper.engine)
+	check(immediate < p.now,"helper fixture decreases bulk income")
+	check(p.choice == "express" and p.after > immediate,"helper suggests one recovery choice")
+	helper.set_contract(p.choice)
+	check(is_equal_approx(p.after,helper.income_per_minute(helper.skills,helper.route,helper.contract,helper.engine)),"helper recovery is realizable")
 
 func regressions() -> void:
 	var g = Game.new()
