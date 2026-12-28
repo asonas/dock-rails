@@ -4,6 +4,14 @@ const App = preload("res://mountain/mountain.gd")
 const Game = preload("res://mountain/mountain_game.gd")
 const Strip = preload("res://mountain/mountain_strip.gd")
 const SkillTree = preload("res://mountain/skill_tree.gd")
+
+class ClockGame extends "res://mountain/mountain_game.gd":
+	var now := 0.0
+	func advance(_to_time: float) -> int:
+		return super.advance(now)
+	func load_game(_now: float, _path: String = SAVE_FILE) -> int:
+		return 0
+
 var failures := 0
 var checks := 0
 
@@ -141,6 +149,57 @@ func run() -> void:
 	app.blueprint.pressed.emit()
 	check(not app.tree.visible, "blueprint toggles tree closed")
 	app.queue_free()
+	await process_frame
+	var payout = App.new()
+	payout.game = ClockGame.new()
+	root.add_child(payout)
+	payout.set_process(false)
+	await process_frame
+	payout.game.now = 30
+	payout._advance()
+	check(payout.left_strip.reward == 10 and payout.left_strip.reward_left == 2, "cart arrival shows 10 yen for two seconds")
+	payout.game.balance = 10000
+	for id in ["twin_cart", "porters", "miners", "tunnel"]:
+		check(payout.game.buy(id), "payout setup buys " + id)
+	payout.game.now += 3600
+	payout._advance()
+	check(payout.game.opened, "payout setup completes tunnel")
+	for i in 300:
+		if payout.game.departing and payout.game.yard == payout.game.storage(payout.game.skills): break
+		payout.game.now += 0.5
+		payout._advance()
+	check(payout.game.yard == payout.game.storage(payout.game.skills), "payout setup fills storage")
+	check(payout.game.departing, "payout setup has train away")
+	payout.left_strip.reward_left = 0
+	var before = payout.game.balance
+	for i in 10:
+		payout.game.now += 0.5
+		payout._advance()
+		check(payout.left_strip.reward_left == 0, "overflow does not restart reward display")
+	check(payout.game.balance > before, "overflow credits balance while display stays expired")
+	check(payout.game.departing, "train remains away during overflow")
+	var arrival_earned = 0
+	for i in 300:
+		before = payout.game.balance
+		payout.game.now += 0.5
+		payout._advance()
+		if not payout.game.departing:
+			arrival_earned = payout.game.balance - before
+			break
+	check(not payout.game.departing and arrival_earned > 0, "train arrives and credits balance")
+	check(payout.left_strip.reward == arrival_earned and payout.left_strip.reward_left == 2, "train arrival shows that advance's income for two seconds")
+	before = payout.game.balance
+	for i in 3:
+		payout.game.now += 0.5
+		payout._advance()
+		check(payout.left_strip.reward == arrival_earned, "overflow preserves train reward")
+	check(payout.game.balance > before, "overflow credits balance after train arrival")
+	before = payout.game.balance
+	payout.game.now += 3600
+	payout._advance()
+	check(payout.game.balance > before, "one-hour advance credits balance")
+	check(payout.left_strip.reward == payout.game.balance - before, "wake from sleep shows all income from one advance")
+	payout.queue_free()
 	await process_frame
 	print("Mountain UI: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

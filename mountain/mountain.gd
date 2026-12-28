@@ -145,8 +145,9 @@ func _advance() -> void:
 	var was_open: bool = game.opened
 	var earned: int = game.advance(Time.get_unix_time_from_system())
 	if earned > 0:
-		left_strip.reward = earned
-		left_strip.reward_left = 2
+		if game.arrived:
+			left_strip.reward = earned
+			left_strip.reward_left = 2
 		if tree.visible: tree.refresh()
 	if not was_open and game.opened:
 		left_strip.celebration = 2

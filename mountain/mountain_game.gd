@@ -27,6 +27,7 @@ var trip_capacity: int = 10
 var trip_loading: float = 36
 var departing: bool = false
 var last_time: float = 0
+var arrived := false # A cart or train brought money during the last advance.
 
 func _init(now: float = 0) -> void:
 	last_time = now
@@ -110,6 +111,7 @@ func trip_duration() -> float:
 	return trip_seconds
 
 func advance(to_time: float) -> int:
+	arrived = false
 	if not is_finite(to_time) or to_time <= last_time: return 0
 	var remaining = minf(to_time - last_time, 60 * 86400)
 	last_time = to_time
@@ -123,6 +125,7 @@ func advance(to_time: float) -> int:
 			remaining -= step
 			if cart_elapsed >= cart_period() - 0.0000001:
 				credit((2 if has("twin_cart") else 1) * 10 * (1.6 if has("miners") else 1))
+				arrived = true
 				cart_elapsed = 0
 			if construction >= 3600 - 0.0000001:
 				construction = 3600
@@ -149,6 +152,7 @@ func advance(to_time: float) -> int:
 					departing = true
 				else:
 					credit(sale(loaded, trip_capacity, trip_route, trip_contract))
+					arrived = true
 					loaded = 0
 					trip_elapsed = 0
 					departing = false
