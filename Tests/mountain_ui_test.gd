@@ -36,6 +36,77 @@ func click(button: Button, viewport: Viewport) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func detail_layout(tree: PopupPanel, context: String) -> void:
+	check(tree.detail.size.y == 150, context+": detail stays 150")
+	check(is_equal_approx(tree.skill_title.global_position.y-tree.scroll.get_global_rect().end.y,12),context+": map gap is 12")
+	var rows = [tree.skill_title,tree.price,tree.effect,tree.income_now,tree.income_after,tree.note,tree.status,tree.purchase]+tree.choices.get_children()
+	var visible_rows: Array[Control] = []
+	for item in rows:
+		if not item.is_visible_in_tree(): continue
+		var rect = item.get_global_rect()
+		check(tree.detail.get_global_rect().encloses(rect),context+": row contained "+item.text)
+		for other in visible_rows:
+			check(not rect.intersects(other.get_global_rect()),context+": rows separated")
+		visible_rows.append(item)
+		if item in [tree.effect,tree.income_now,tree.note,tree.status]:
+			check(item.size.y >= item.get_theme_font_size("font_size")*1.5,context+": readable row height")
+		if item is Label and item.autowrap_mode != TextServer.AUTOWRAP_OFF:
+			check(item.get_line_count() == 1,context+": wrapped text fits")
+		else:
+			check(item.get_theme_font("font").get_string_size(item.text,HORIZONTAL_ALIGNMENT_LEFT,-1,item.get_theme_font_size("font_size")).x <= item.size.x,context+": text fits "+item.text)
+	var baselines = []
+	for item in [tree.skill_title,tree.price]:
+		baselines.append(item.global_position.y+item.get_character_bounds(0).position.y+item.get_theme_font("font").get_ascent(item.get_theme_font_size("font_size")))
+	check(abs(baselines[0]-baselines[1]) < 0.5,context+": heading baselines match")
+	if tree.purchase.visible:
+		check(tree.purchase.size == Vector2(120,32),context+": fixed purchase size")
+		check(is_equal_approx(tree.purchase.get_global_rect().end.y,tree.detail.get_global_rect().end.y),context+": purchase at bottom")
+
+func detail_states(tree: PopupPanel) -> void:
+	var saved_game = tree.game
+	for id in Game.IDS:
+		var poor_rect = Rect2()
+		var positions = []
+		for state in ["missing","poor","ready","owned","building"]:
+			if state == "missing" and Game.NEEDS[Game.IDS.find(id)].is_empty(): continue
+			if state == "building" and id != "tunnel": continue
+			var game = Game.new()
+			game.skills = Game.IDS.duplicate()
+			game.skills.erase(id)
+			game.opened = true
+			game.balance = 0 if state == "poor" else 1000000000
+			if state == "missing":
+				game.skills = []
+				game.opened = false
+			if state in ["owned","building"]: game.skills.append(id)
+			if state == "building": game.opened = false
+			tree.game = game
+			tree.select(id)
+			await process_frame
+			detail_layout(tree,id+" "+state)
+			var current = [tree.skill_title.global_position.y,tree.effect.global_position.y,tree.income_now.get_parent().position.y if not game.has(id) else tree.note.position.y,tree.purchase.get_parent().global_position.y]
+			if positions.is_empty(): positions = current
+			else: check(current == positions,id+": row positions remain fixed")
+			if state == "poor": poor_rect = tree.purchase.get_global_rect()
+			if state == "ready": check(tree.purchase.get_global_rect() == poor_rect,id+": purchase unchanged by affordability")
+			if state in ["owned","building"]:
+				check(not tree.income_now.is_visible_in_tree() and not tree.status.visible and not tree.purchase.visible,id+": owned hides purchase rows")
+				if state == "building": check(tree.price.text == "工事中" and tree.note.text == "あと60分で貫通",id+": construction time shown")
+				if id == "livery": check(tree.note.text == "",id+": no duplicate color note")
+			elif state == "missing": check(tree.status.text.begins_with("先に「"),id+": missing prerequisite shown")
+			elif state == "poor": check(tree.status.text.begins_with("あと"),id+": missing money shown")
+			else: check(tree.status.text == "" and not tree.purchase.disabled,id+": ready to buy")
+	var original = tree.effect.text
+	tree.effect.text = "長い説明文を折り返して表示する。".repeat(8)
+	await process_frame
+	check(tree.effect.get_line_count() > 1,"effect wraps")
+	check(is_equal_approx(tree.effect.get_line_height()+tree.effect.get_theme_constant("line_spacing"),22),"wrapped effect advances 22")
+	tree.effect.text = original
+	tree.game = saved_game
+	tree.select(tree.selected)
+	await process_frame
+	check(SkillTree.prediction(1234) == "1,234","income uses thousands separators")
+
 func run() -> void:
 	var g = App.geometry(Rect2(0, 0, 1920, 1080), Rect2(0, 24, 1920, 1008), {"left": 802, "right": 1118})
 	check(g.base.size.x == 150, "150 point base")
@@ -117,7 +188,8 @@ func run() -> void:
 	var choice_button = tree.choices.get_child(0)
 	tree.refresh()
 	check(tree.choices.get_child(0) == choice_button, "income refresh preserves choice buttons")
-	check(not "買うと" in tree.description.text and "済" in tree.description.text, "owned skill hides purchase forecast")
+	check(not tree.income_now.is_visible_in_tree() and not tree.purchase.visible and tree.price.text == "済", "owned skill hides purchase forecast")
+	await detail_states(tree)
 	check(is_equal_approx(strip.ridge_height(130),48) and strip.ridge_height(0) >= 9, "ridge reaches Dock height")
 	for second in range(3601, 3901, 3):
 		game.advance(second)

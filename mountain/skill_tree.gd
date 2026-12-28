@@ -9,7 +9,14 @@ var game = Game.new()
 var scroll := ScrollContainer.new()
 var stations := preload("res://mountain/tree_map.gd").new()
 var detail := VBoxContainer.new()
-var description := RichTextLabel.new()
+var skill_title: Label
+var price: Label
+var effect: Label
+var income_now: Label
+var income_after: Label
+var note: Label
+var status: Label
+var regular = preload("res://rail_font.tres").duplicate()
 var choice_id := ""
 var purchase := Button.new()
 var choices := HBoxContainer.new()
@@ -46,27 +53,75 @@ func _ready() -> void:
 	scroll.add_child(stations)
 	column.add_child(detail)
 	detail.custom_minimum_size.y = 150
-	var panel = StyleBoxFlat.new()
-	panel.bg_color = Color("182729")
-	detail.add_theme_constant_override("separation", 2)
-	description.add_theme_stylebox_override("normal", panel)
-	description.add_theme_font_size_override("font_size", 11)
-	description.bbcode_enabled = true
-	description.fit_content = true
-	description.scroll_active = false
-	description.add_theme_font_size_override("normal_font_size",12)
-	description.custom_minimum_size.x = 350
-	detail.add_child(description)
+	regular.font_weight = 400
+	detail.add_theme_constant_override("separation",0)
+	var top = Control.new()
+	top.custom_minimum_size.y = 8
+	detail.add_child(top)
+	var heading = HBoxContainer.new()
+	heading.add_theme_constant_override("separation",12)
+	detail.add_child(heading)
+	skill_title = label(18,26,"f1eee4",false)
+	price = label(14,26,"d9bd82",false)
+	var price_style = StyleBoxEmpty.new()
+	price_style.content_margin_bottom = skill_title.get_theme_font("font").get_descent(skill_title.get_theme_font_size("font_size")) - price.get_theme_font("font").get_descent(price.get_theme_font_size("font_size"))
+	price.add_theme_stylebox_override("normal",price_style)
+	for item in [skill_title,price]:
+		item.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		heading.add_child(item)
+	var gap = Control.new()
+	gap.custom_minimum_size.y = 6
+	detail.add_child(gap)
+	effect = label(14,22,"e2e0d5")
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.add_child(effect)
+	gap = Control.new()
+	gap.custom_minimum_size.y = 4
+	detail.add_child(gap)
+	var forecast = HBoxContainer.new()
+	forecast.add_theme_constant_override("separation",8)
+	detail.add_child(forecast)
+	income_now = label(14,22,"a9b0a8")
+	income_after = label(14,22,"d9bd82",false)
+	forecast.add_child(income_now)
+	forecast.add_child(income_after)
+	note = label(13,22,"a9b0a8")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.add_child(note)
+	gap = Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	detail.add_child(gap)
+	var bottom = HBoxContainer.new()
+	bottom.custom_minimum_size.y = 32
+	detail.add_child(bottom)
+	status = label(13,32,"e2e0d5")
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(status)
 	purchase.text = "買う"
-	purchase.custom_minimum_size.x = 120
+	purchase.custom_minimum_size = Vector2(120,32)
+	purchase.add_theme_font_size_override("font_size",15)
 	purchase.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var copper = StyleBoxFlat.new()
 	copper.bg_color = Color("ab6348")
+	copper.set_corner_radius_all(4)
 	purchase.add_theme_stylebox_override("normal",copper)
 	purchase.pressed.connect(_buy)
-	detail.add_child(purchase)
-	detail.add_child(choices)
+	bottom.add_child(purchase)
+	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(choices)
 	refresh()
+
+func label(font_size: int, height: int, color: String, light := true) -> Label:
+	var item = Label.new()
+	var font = regular if light else preload("res://rail_font.tres")
+	item.add_theme_font_override("font",font)
+	item.add_theme_font_size_override("font_size",font_size)
+	item.add_theme_color_override("font_color",Color(color))
+	item.add_theme_constant_override("line_spacing",height - font.get_height(font_size))
+	item.custom_minimum_size.y = height
+	item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return item
 
 func refresh() -> void:
 	for i in range(Game.IDS.size()):
@@ -109,18 +164,23 @@ func select(id: String) -> void:
 	detail.show()
 	var i = Game.IDS.find(id)
 	var p = game.preview(id)
-	description.text = "%s  %s円\n%s\n今 %s円/分 → %s %s円/分%s" % [Game.NAMES[i], commas(Game.COSTS[i]), EFFECTS[i], prediction(p.now), "貫通すると" if id == "tunnel" else "買うと", prediction(p.after), " (下がる)" if p.after < p.now else ""]
-	if game.has(id): description.text = "%s  %s\n%s" % [Game.NAMES[i], "工事中" if id == "tunnel" and not game.opened else "済", EFFECTS[i]]
-	description.text = "[font_size=14]" + description.text.get_slice("\n",0) + "[/font_size]\n" + "\n".join(description.text.split("\n").slice(1))
-	if id == "tunnel" and game.has(id) and not game.opened: description.text += "\nあと%d分で貫通" % ceili((3600-game.construction)/60)
+	skill_title.text = Game.NAMES[i]
+	price.text = ("工事中" if id == "tunnel" and not game.opened else "済") if game.has(id) else commas(Game.COSTS[i])+"円"
+	price.add_theme_color_override("font_color",Color("a9b0a8" if game.has(id) else "d9bd82"))
+	effect.text = EFFECTS[i]
+	income_now.text = "今 %s円/分" % prediction(p.now)
+	income_after.text = "→ %s %s円/分%s" % ["貫通すると" if id == "tunnel" else "買うと", prediction(p.after), " (下がる)" if p.after < p.now else ""]
+	income_now.get_parent().visible = not game.has(id)
+	note.text = ""
+	note.visible = game.has(id)
+	note.add_theme_color_override("font_color",Color("d9bd82" if id == "tunnel" and not game.opened else "a9b0a8"))
+	if id == "tunnel" and game.has(id) and not game.opened: note.text = "あと%d分で貫通" % ceili((3600-game.construction)/60)
+	status.text = ""
+	status.visible = not game.has(id)
 	if not game.has(id) and not game.can_buy(id):
-		if not game.prerequisites(id): description.text += "\n先に「%s」が要る" % ", ".join(missing_names(id))
-		else: description.text += "\nあと%s円" % commas(maxi(0,Game.COSTS[i]-game.balance))
+		status.text = "先に「%s」が要る" % ", ".join(missing_names(id)) if not game.prerequisites(id) else "あと%s円" % commas(maxi(0,Game.COSTS[i]-game.balance))
+	choices.visible = game.has(id) and id in ["contract","tender","port","boiler","livery"]
 	stations.queue_redraw()
-	if not game.has(id):
-		var lines = description.text.split("\n")
-		if lines.size() > 2: lines[2] = "[color=#b79a61]" + lines[2] + "[/color]"
-		description.text = "\n".join(lines)
 	purchase.disabled = not game.can_buy(id)
 	purchase.visible = not game.has(id)
 	if choice_id != id:
@@ -135,17 +195,18 @@ func select(id: String) -> void:
 		var button: Button
 		if choices.get_child_count() <= index:
 			button = Button.new()
-			button.add_theme_font_size_override("font_size",10)
+			button.add_theme_font_size_override("font_size",12)
+			button.custom_minimum_size.y = 32
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.pressed.connect(_choose.bind(id,value))
 			choices.add_child(button)
 		else: button = choices.get_child(index)
 		var names = {"express":"速達","bulk":"大口","near":"近い","far":"遠い町","port":"港","fast":"急行型","strong":"力持ち型","red":"朱","blue":"藍","green":"緑","black":"黒"}
 		var notes = {"port":"留守は216秒。運賃は約2.2倍","fast":"走る時間が約半分になる","strong":"積める箱が1.3倍になる","red":"朱","blue":"藍","green":"緑","black":"黒","express":"荷が少なくても、8箱ぶんの運賃が付く","bulk":"4分の3以上積めると1.25倍。足りないと0.9倍","near":"留守は36秒","far":"留守は96秒。運賃は1.5倍"}
-		button.text = "%s %.0f円/分" % [names[value],game.income_per_minute(game.skills,value if id in ["tender","port"] else game.route,value if id == "contract" else game.contract,value if id == "boiler" else game.engine)]
+		button.text = "%s %s円/分" % [names[value],prediction(game.income_per_minute(game.skills,value if id in ["tender","port"] else game.route,value if id == "contract" else game.contract,value if id == "boiler" else game.engine))]
 		if id == "livery": button.text = names[value]
 		button.tooltip_text = notes[value]
-		if value == (game.contract if id == "contract" else (game.engine if id == "boiler" else (game.livery if id == "livery" else game.route))): description.text += "\n[font_size=10]" + notes[value] + "[/font_size]"
+		if value == (game.contract if id == "contract" else (game.engine if id == "boiler" else (game.livery if id == "livery" else game.route))) and id != "livery": note.text = notes[value]
 		var style = StyleBoxFlat.new()
 		style.bg_color = Color("263531")
 		style.border_color = Color("b79a61" if value == (game.contract if id == "contract" else (game.engine if id == "boiler" else (game.livery if id == "livery" else game.route))) else "465155")
@@ -176,7 +237,7 @@ static func commas(amount: int) -> String:
 	return result
 
 static func prediction(amount: float) -> String:
-	return "%.0f" % amount if amount >= 10 else "%.1f" % amount
+	return commas(roundi(amount)) if amount >= 10 else "%.1f" % amount
 
 func visible_skill(id: String) -> bool:
 	var i = Game.IDS.find(id)
